@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concall Pulse — Real-Time NSE/BSE Transcript Intelligence</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #1a2234;
+      --border: #263147;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .status-bar { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .pill.live { color: var(--accent); border-color: rgba(16, 185, 129, 0.4); background: var(--accent-soft); }
+    .pill.offline { color: var(--amber); }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    button:hover { border-color: var(--accent); }
+    button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .search-box { padding: 12px; border-bottom: 1px solid var(--border); }
+    .search-box input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .company-list { overflow-y: auto; flex: 1; padding: 8px; }
+    .company-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 6px;
+      border: 1px solid transparent;
+      transition: background 0.15s;
+    }
+    .company-item:hover { background: var(--panel-2); }
+    .company-item.selected { background: var(--panel-2); border-color: var(--accent); }
+    .ci-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .ci-symbol { font-weight: 700; font-size: 14px; }
+    .ci-quarter { font-size: 11px; color: var(--accent); font-weight: 600; }
+    .ci-name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ci-meta { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; }
+    main { overflow-y: auto; padding: 24px 32px; }
+    .empty-state {
+      max-width: 540px;
+      margin: 80px auto;
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .detail-header h1 { margin: 0 0 6px; font-size: 22px; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); }
+    .view-tabs { display: flex; gap: 6px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+    .card ul { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
+    .card li { margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .qa-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .qa-item:last-child { border-bottom: none; }
+    .qa-asker { font-size: 12px; font-weight: 600; color: var(--blue); margin-bottom: 4px; }
+    .qa-q { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .qa-a { font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+    pre {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: none;
+      z-index: 100;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <span>Concall Pulse</span>
+      <span class="pill">NSE + BSE Real-Time</span>
+    </div>
+    <div class="status-bar">
+      <span id="ws-status" class="pill offline">Connecting WS...</span>
+      <span id="poll-status">Last poll: —</span>
+      <button id="poll-btn" onclick="triggerPoll()">Poll Now</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="search-box">
+        <input id="filter-input" type="text" placeholder="Filter by symbol, company, sector..." oninput="renderList()" />
+      </div>
+      <div id="company-list" class="company-list"></div>
+    </aside>
+
+    <main id="main-content">
+      <div class="empty-state">
+        <h2>Waiting for concall summaries...</h2>
+        <p>The watcher is monitoring NSE and BSE corporate announcements. New earnings call transcripts will appear here automatically and stream over <code>/ws/feed</code>.</p>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let summaries = [];
+    let selectedId = null;
+    let viewMode = 'structured'; // 'structured' | 'markdown' | 'json'
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 4500);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    async function loadInitial() {
+      const [sumRes, healthRes] = await Promise.all([
+        fetch('/api/summaries'),
+        fetch('/api/health')
+      ]);
+      summaries = await sumRes.json();
+      const health = await healthRes.json();
+      if (health.last_poll_at) {
+        document.getElementById('poll-status').textContent =
+          'Last poll: ' + new Date(health.last_poll_at).toLocaleTimeString();
+      }
+      if (summaries.length > 0 && !selectedId) {
+        selectedId = summaries[0].filing_id;
+      }
+      renderList();
+      renderDetail();
+    }
+
+    function renderList() {
+      const q = document.getElementById('filter-input').value.trim().toLowerCase();
+      const container = document.getElementById('company-list');
+      const filtered = summaries.filter(s =>
+        !q ||
+        s.nse_symbol.toLowerCase().includes(q) ||
+        s.company.toLowerCase().includes(q) ||
+        (s.sector || '').toLowerCase().includes(q)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="padding:16px;color:var(--muted);font-size:13px;">No summaries match filter.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(s => `
+        <div class="company-item ${s.filing_id === selectedId ? 'selected' : ''}" onclick="selectSummary('${s.filing_id}')">
+          <div class="ci-top">
+            <span class="ci-symbol">${escapeHtml(s.nse_symbol)}</span>
+            <span class="ci-quarter">${escapeHtml(s.quarter)}</span>
+          </div>
+          <div class="ci-name">${escapeHtml(s.company)}</div>
+          <div class="ci-meta">
+            <span>${escapeHtml(s.sector || 'Equity')} · ${escapeHtml(s.source)}</span>
+            <span>${escapeHtml(s.call_date)}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function selectSummary(id) {
+      selectedId = id;
+      renderList();
+      renderDetail();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      renderDetail();
+    }
+
+    function renderDetail() {
+      const main = document.getElementById('main-content');
+      const item = summaries.find(s => s.filing_id === selectedId);
+      if (!item) return;
+
+      const header = `
+        <div class="detail-header">
+          <div>
+            <h1>${escapeHtml(item.company)} (${escapeHtml(item.nse_symbol)})</h1>
+            <div class="meta-row">
+              <span class="pill live">${escapeHtml(item.quarter)}</span>
+              <span class="pill">${escapeHtml(item.call_date)}</span>
+              <span class="pill">${escapeHtml(item.source)} · Scrip ${escapeHtml(item.scrip_code)}</span>
+              ${item.management_tone ? `<span class="pill">Tone: ${escapeHtml(item.management_tone)}</span>` : ''}
+              <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener">Original PDF ↗</a>
+            </div>
+          </div>
+          <div class="view-tabs">
+            <button class="${viewMode === 'structured' ? 'active' : ''}" onclick="setViewMode('structured')">Structured</button>
+            <button class="${viewMode === 'markdown' ? 'active' : ''}" onclick="setViewMode('markdown')">Markdown</button>
+            <button class="${viewMode === 'json' ? 'active' : ''}" onclick="setViewMode('json')">JSON</button>
+          </div>
+        </div>
+      `;
+
+      if (viewMode === 'markdown') {
+        main.innerHTML = header + `<pre>${escapeHtml(item.markdown || '')}</pre>`;
+        return;
+      }
+      if (viewMode === 'json') {
+        const clone = { ...item };
+        delete clone.markdown;
+        main.innerHTML = header + `<pre>${escapeHtml(JSON.stringify(clone, null, 2))}</pre>`;
+        return;
+      }
+
+      const listCard = (title, items) => `
+        <div class="card">
+          <h2>${title}</h2>
+          ${items && items.length ? `<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '<p style="color:var(--muted);font-size:13px;">None extracted.</p>'}
+        </div>
+      `;
+
+      const segCard = `
+        <div class="card">
+          <h2>Segment / Vertical Performance</h2>
+          ${item.segment_performance && item.segment_performance.length ? `
+            <table>
+              <thead><tr><th>Segment</th><th>Notes</th></tr></thead>
+              <tbody>${item.segment_performance.map(s => `<tr><td><strong>${escapeHtml(s.segment)}</strong></td><td>${escapeHtml(s.notes)}</td></tr>`).join('')}</tbody>
+            </table>
+          ` : '<p style="color:var(--muted);font-size:13px;">No segment breakdown.</p>'}
+        </div>
+      `;
+
+      const metricsCard = `
+        <div class="card">
+          <h2>Key Numbers Called Out</h2>
+          ${item.key_metrics && item.key_metrics.length ? `
+            <table>
+              <thead><tr><th>Metric</th><th>Value</th><th>Context</th></tr></thead>
+              <tbody>${item.key_metrics.map(m => `<tr><td><strong>${escapeHtml(m.metric)}</strong></td><td>${escapeHtml(m.value)}</td><td>${escapeHtml(m.context)}</td></tr>`).join('')}</tbody>
+            </table>
+          ` : '<p style="color:var(--muted);font-size:13px;">No metrics extracted.</p>'}
+        </div>
+      `;
+
+      const qaCard = `
+        <div class="card">
+          <h2>Notable Analyst Q&A</h2>
+          ${item.notable_qa && item.notable_qa.length ? item.notable_qa.map(q => `
+            <div class="qa-item">
+              <div class="qa-asker">${escapeHtml(q.asked_by || 'Analyst')}</div>
+              <div class="qa-q">Q: ${escapeHtml(q.question)}</div>
+              <div class="qa-a">A: ${escapeHtml(q.answer)}</div>
+            </div>
+          `).join('') : '<p style="color:var(--muted);font-size:13px;">No Q&A recorded.</p>'}
+        </div>
+      `;
+
+      main.innerHTML = header
+        + listCard('TL;DR (20-Second Read)', item.tldr)
+        + listCard('Management Commentary', item.management_commentary)
+        + listCard('Guidance & Outlook', item.guidance)
+        + segCard
+        + metricsCard
+        + qaCard
+        + listCard('Risks & Concerns', item.risks);
+    }
+
+    async function triggerPoll() {
+      const btn = document.getElementById('poll-btn');
+      btn.disabled = true;
+      btn.textContent = 'Polling...';
+      try {
+        const res = await fetch('/api/poll?lookback_days=90', { method: 'POST' });
+        const data = await res.json();
+        showToast(`Poll complete: ${data.processed} new filing(s) processed`);
+        await loadInitial();
+      } catch (e) {
+        showToast('Poll failed: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Poll Now';
+      }
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws/feed`);
+      const badge = document.getElementById('ws-status');
+
+      ws.onopen = () => {
+        badge.textContent = 'WS Live';
+        badge.className = 'pill live';
+      };
+
+      ws.onmessage = (evt) => {
+        const msg = JSON.parse(evt.data);
+        if (msg.event === 'new_summary' && msg.data) {
+          summaries = [msg.data, ...summaries.filter(s => s.filing_id !== msg.data.filing_id)];
+          if (!selectedId) selectedId = msg.data.filing_id;
+          renderList();
+          renderDetail();
+          showToast(`New summary: ${msg.data.nse_symbol} (${msg.data.quarter})`);
+        } else if (msg.event === 'filing_audio_only' && msg.data) {
+          showToast(`Audio-only filing detected for ${msg.data.nse_symbol} (transcript pending)`);
+        }
+      };
+
+      ws.onclose = () => {
+        badge.textContent = 'WS Reconnecting...';
+        badge.className = 'pill offline';
+        setTimeout(connectWS, 3000);
+      };
+    }
+
+    loadInitial();
+    connectWS();
+  </script>
+</body>
+</html>
